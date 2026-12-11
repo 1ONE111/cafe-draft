@@ -1,0 +1,5 @@
+자료/
+dist/
+build/
+.venv/
+__pycache__/
