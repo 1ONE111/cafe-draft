@@ -38,6 +38,8 @@ def write_rows(rows, out_path, start_no=1, notes=None):
                 if p.has_style:
                     ws.cell(r, c)._style = copy(p._style)
             ws.row_dimensions[r].height = height
+        if row.get('_빈줄'):        # 커뮤니티 링크 자리: NO까지 비운 빈 줄(서식만)
+            continue
         for j, key in enumerate(COLUMNS):
             val = start_no + i if key == 'NO' else row.get(key)
             ws.cell(r, FIRST_COL + j, val)

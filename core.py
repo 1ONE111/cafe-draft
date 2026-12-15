@@ -14,12 +14,14 @@ from bs4 import BeautifulSoup
 
 H = {
     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
-                  '(KHTML, like Gecko) Chrome/131.0 Safari/537.36',
+                  '(KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36',
     'Accept-Language': 'ko-KR',
     'Referer': 'https://cafe.naver.com/',
 }
 CHECK = '확인 필요'
 GONE_REASONS = {'삭제된 글', '멤버 공개 글', '카페를 찾지 못함'}
+NOT_CAFE = '카페 주소 아님'
+BLANK_NOTE = '카페 글이 아님(커뮤니티 등): 엑셀에는 빈 줄로 남김, 직접 입력'
 
 # 시트 B~R 순서
 COLUMNS = ['NO', '채널명', '제목', '등록일', '카테고리', '규모', '성별', '연령',
@@ -94,7 +96,7 @@ class Fetcher:
         """-> (json 결과 또는 None, 실패 사유)"""
         p = parse_url(url, self.s)
         if not p:
-            return None, '카페 주소 아님'
+            return None, NOT_CAFE
         key, aid, is_id = p
         cid = key if is_id else self.cafe_id(key)
         if not cid:
@@ -388,6 +390,10 @@ def make_row(url, fetcher, cfg, cafe_map=None, title_models=None):
     known = (cafe_map or {}).get(club, {})
     notes = []
     res, why = fetcher.article(url)
+    if res is None and why == NOT_CAFE:
+        # 커뮤니티(뽐뿌·디시 등)는 읽지 않는다. 붙여 넣을 때 행이 밀리지 않게 자리만 빈 줄로 남긴다(12/15 담당자)
+        row['_빈줄'] = True
+        return row, BLANK_NOTE, None
     if res is None:
         # 바이블 표기(12/7 담당자): 삭제·접근 제한 글은 조회수 칸에 '삭제', 나머지는 아는 것만
         for k in ('채널명', '카테고리', '규모', '성별', '연령'):
