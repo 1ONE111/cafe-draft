@@ -48,17 +48,21 @@ WIDTHS = {'NO': 52, '채널명': 120, '제목': 230, '등록일': 88, '카테고
           '컨텐츠소재2': 100, '조회수': 64, '댓글': 50, '좋아요': 54, 'URL': 280, '확인할 내용': 320}
 
 
+def is_cafe_link(u):
+    return core.parse_url(u) is not None if 'naver.me/' not in u else True
+
+
 def parse_links(text):
-    """붙여 넣은 글 -> (카페 링크 목록, 건너뛴 줄 수). 순서·중복은 그대로 둔다."""
+    """붙여 넣은 글 -> (링크 목록, 건너뛴 줄 수). 순서·중복은 그대로 둔다.
+    카페가 아닌 링크(커뮤니티)도 자리를 지키도록 목록에 넣는다. 결과에서는 빈 줄이 된다."""
     links, skipped = [], 0
     for line in text.splitlines():
         line = line.strip()
         if not line:
             continue
         m = URL_RE.search(line)
-        u = m.group(0) if m else line
-        if core.parse_url(u) is not None or 'naver.me/' in u:
-            links.append(u)
+        if m:
+            links.append(m.group(0))
         else:
             skipped += 1
     return links, skipped
@@ -373,8 +377,11 @@ class App(tk.Tk):
         dup = len(links) - len(set(links))
         self.count_chip.set(f'{len(links):,}개', fg=TEXT if links else MUTED)
         msg = []
+        other = sum(1 for u in links if not is_cafe_link(u))
+        if other:
+            msg.append(f'카페가 아닌 링크 {other:,}개는 빈 줄로 남깁니다')
         if skipped:
-            msg.append(f'카페 글 주소가 아닌 줄 {skipped:,}개는 건너뜁니다')
+            msg.append(f'링크가 없는 줄 {skipped:,}개는 건너뜁니다')
         if dup:
             msg.append(f'같은 링크 {dup:,}개 있음')
         self.skip_lbl.configure(text=' · '.join(msg))
@@ -434,11 +441,13 @@ class App(tk.Tk):
     # ------------------------------------------------------------ 표
     def _values(self, i):
         row, note = self.rows[i], self.notes[i]
+        if row.get('_빈줄'):                 # 화면에는 어떤 링크 자리인지 URL만 보여 준다
+            return ['' if k != 'URL' else row.get('URL') or '' for k in core.COLUMNS] + [note or '']
         vals = [str(self.start_no + i) if k == 'NO' else cell_text(k, row.get(k)) for k in core.COLUMNS]
         return vals + [note or '']
 
     def _tags(self, i):
-        if self.rows[i].get('조회수') == '삭제':
+        if self.rows[i].get('조회수') == '삭제' or self.rows[i].get('_빈줄'):
             return ('gone',)
         return ('check',) if self.notes[i] else ()
 
@@ -493,7 +502,8 @@ class App(tk.Tk):
         lines = ['\t'.join(core.COLUMNS)]
         for i, r in enumerate(self.rows):
             if r is not None:
-                lines.append('\t'.join(self._values(i)[:len(core.COLUMNS)]))
+                vals = [''] * len(core.COLUMNS) if r.get('_빈줄') else self._values(i)[:len(core.COLUMNS)]
+                lines.append('\t'.join(vals))
         self.clipboard_clear()
         self.clipboard_append('\n'.join(lines))
         self.status.configure(text=f'표 {len(lines) - 1:,}줄을 복사했습니다. 엑셀 B열에 붙여 넣으면 됩니다.', fg=MUTED)
